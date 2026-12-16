@@ -6,8 +6,9 @@
 import logging
 from datetime import datetime, date, timedelta
 from typing import TYPE_CHECKING
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+from telegram import InlineKeyboardMarkup
 from config import HR_NORMS, AGE_GROUP_YEARS, BMI_PERCENTILES
+from contact_ui import contact_row
 from cycle_medicine import CYCLE_LENGTH_MEDIAN, get_cycle_phase_info, AGE_SPECIFIC
 
 logger = logging.getLogger(__name__)
@@ -1426,10 +1427,9 @@ class AthleteMixin:
             f"🆔 ID: [{user.id}](tg://user?id={user.id})"
         )
 
+        _crow = contact_row(athlete)
+        markup = InlineKeyboardMarkup([_crow]) if _crow else None
         for admin_id in self._full_access_ids():
-            btn_name = self._first_name(athlete)
-            url_btn = InlineKeyboardButton(f"💬 Написать {btn_name}", url=f"tg://user?id={user.id}")
-            markup = InlineKeyboardMarkup([[url_btn]])
             try:
                 await ctx.bot.send_message(
                     admin_id, admin_text,

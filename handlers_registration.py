@@ -47,6 +47,11 @@ class RegistrationMixin:
             if user.first_name and self._looks_like_name(user.first_name) and athlete.get("first_name") != user.first_name:
                 self.db.set_athlete_first_name(athlete["id"], user.first_name)
                 athlete["first_name"] = user.first_name
+            # Синхронизация публичного username (для прямой ссылки https://t.me/<username>)
+            _un = user.username or None
+            if (athlete.get("username") or None) != _un:
+                self.db.set_athlete_username(athlete["id"], _un)
+                athlete["username"] = _un
             await self.show_main_menu(update, ctx)
             return
 

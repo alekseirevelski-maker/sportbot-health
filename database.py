@@ -680,6 +680,14 @@ class Database:
             )
             self.conn.commit()
 
+    def set_athlete_username(self, athlete_id: int, username: Optional[str]) -> None:
+        """Синхронизировать публичный username из Telegram-профиля (для прямой ссылки)."""
+        with self._lock:
+            self.conn.execute(
+                "UPDATE athletes SET username = ? WHERE id = ?", (username, athlete_id)
+            )
+            self.conn.commit()
+
     def get_athlete_by_telegram_id(self, telegram_id: int) -> Optional[Dict]:
         with self._lock:
             row = self.conn.execute(
@@ -1539,7 +1547,7 @@ class Database:
         with self._lock:
             try:
                 rows = self.conn.execute("""
-                    SELECT a.id, a.telegram_id, a.full_name, a.team, a.age_group,
+                    SELECT a.id, a.telegram_id, a.username, a.full_name, a.team, a.age_group,
                            dw.complaints, dw.survey_date, dw.sleep_score, dw.stress_score,
                            dw.fatigue_score, dw.muscle_soreness, dw.mood_score, dw.resting_hr
                     FROM daily_wellness dw

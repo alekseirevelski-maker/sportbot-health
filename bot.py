@@ -1371,14 +1371,19 @@ class SportHealthBot(SurveyMixin, QuestionnaireMixin, BodyCompMixin, ReportsMixi
         except Exception:
             pass
 
-        # Само-синхронизация имени из Telegram (только если похоже на имя, не ник)
-        if q.from_user.first_name and self._looks_like_name(q.from_user.first_name):
-            try:
-                _ath = self.db.get_athlete_by_telegram_id(q.from_user.id)
-                if _ath and _ath.get("first_name") != q.from_user.first_name:
-                    self.db.set_athlete_first_name(_ath["id"], q.from_user.first_name)
-            except Exception:
-                pass
+        # Само-синхронизация профиля из Telegram: имя (только если похоже на имя,
+        # не ник) и публичный username (для прямой ссылки https://t.me/<username>)
+        try:
+            _ath = self.db.get_athlete_by_telegram_id(q.from_user.id)
+            if _ath:
+                if q.from_user.first_name and self._looks_like_name(q.from_user.first_name):
+                    if _ath.get("first_name") != q.from_user.first_name:
+                        self.db.set_athlete_first_name(_ath["id"], q.from_user.first_name)
+                _un = q.from_user.username or None
+                if (_ath.get("username") or None) != _un:
+                    self.db.set_athlete_username(_ath["id"], _un)
+        except Exception:
+            pass
 
         # Глобальный try/except — любая ошибка не должна вешать бота
         try:
