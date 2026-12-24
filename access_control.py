@@ -88,6 +88,8 @@ _TABLE: list[tuple[str, Optional[str]]] = [
     ("bc_", "coach"),
     # дашборд тренера (Task 4: dash_today и др.)
     ("dash_", "coach"),
+    # допконтроль (проверка данных/нагрузки; внутри — _scoped_athletes + гейт роли)
+    ("sup_", "coach"),
 
     # ============ NONE: собственный flow спортсмена ============
     ("main_menu", None),

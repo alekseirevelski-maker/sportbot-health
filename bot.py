@@ -56,6 +56,7 @@ from handlers_admin import AdminMixin
 from handlers_registration import RegistrationMixin
 from handlers_athlete import AthleteMixin
 from handlers_club import ClubMixin
+from handlers_supplementary import SupplementaryMixin
 
 # TESTING flag — disables all outgoing notifications to athletes
 TESTING = os.environ.get("TESTING", "").lower() in ("true", "1", "yes")
@@ -236,7 +237,7 @@ def admin_only(method):
 
 # ==================== БОТ ====================
 
-class SportHealthBot(SurveyMixin, QuestionnaireMixin, BodyCompMixin, ReportsMixin, AdminMixin, RegistrationMixin, AthleteMixin, ClubMixin):
+class SportHealthBot(SurveyMixin, QuestionnaireMixin, BodyCompMixin, ReportsMixin, AdminMixin, RegistrationMixin, AthleteMixin, ClubMixin, SupplementaryMixin):
     def __init__(self):
         self.db = Database()
         self.user_states: Dict[int, Dict[str, Any]] = {}
@@ -1110,6 +1111,24 @@ class SportHealthBot(SurveyMixin, QuestionnaireMixin, BodyCompMixin, ReportsMixi
                 await update.message.reply_text("❌ Введи число от 1 до 10:")
                 return
             state["data"]["sRPE_score"] = srpe
+            state["step"] = "survey_minutes"
+            await update.message.reply_text(
+                "⏱ *Сколько длилась тренировка?*\n\n"
+                "Напиши минуты числом (например: 90):",
+                parse_mode="Markdown"
+            )
+            return
+        # Длительность тренировки (мин) — для нагрузки sRPE × минуты
+        if step == "survey_minutes":
+            try:
+                minutes = int(text.strip())
+                if not (5 <= minutes <= 360):
+                    raise ValueError
+            except ValueError:
+                await update.message.reply_text(
+                    "❌ Введи длительность в минутах от 5 до 360 (например: 90):")
+                return
+            state["data"]["training_minutes"] = minutes
             await self._route_after_survey(update, ctx, user_id, state)
             return
 
@@ -1391,6 +1410,12 @@ class SportHealthBot(SurveyMixin, QuestionnaireMixin, BodyCompMixin, ReportsMixi
                 await self.show_main_menu(update, ctx)
             elif d == "dash_today":
                 await self.show_today_dashboard(update, ctx)
+            elif d == "sup_report":
+                await self.show_supplementary_report(update, ctx)
+            elif d.startswith("sup_page_"):
+                await self.show_supplementary_report(update, ctx, int(d.split("_")[-1]))
+            elif d.startswith("sup_athlete_"):
+                await self.show_supplementary_athlete(update, ctx, int(d.split("_")[-1]))
             elif d == "consent_accept":
                 # регистрируем согласие и переходим к выбору возрастной группы
                 self.db.record_consent(q.from_user.id)

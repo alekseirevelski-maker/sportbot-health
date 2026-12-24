@@ -115,6 +115,8 @@ class Database:
                     hrv_ms REAL,
                     had_training INTEGER DEFAULT 0,
                     sRPE_score INTEGER CHECK (sRPE_score BETWEEN 1 AND 10),
+                    training_minutes INTEGER,
+                    survey_duration_sec INTEGER,
                     cycle_day INTEGER,
                     cycle_length INTEGER,
                     cycle_phase TEXT,
@@ -274,6 +276,14 @@ class Database:
                                  ("pain_nrs", "INTEGER"), ("pain_location", "TEXT"),
                                  ("pain_on_game", "INTEGER DEFAULT 0"),
                                  ("illness_flag", "TEXT"), ("analgesics", "INTEGER DEFAULT 0")):
+                try:
+                    self.conn.execute(f"ALTER TABLE daily_wellness ADD COLUMN {col} {coltype}")
+                except Exception:
+                    pass  # колонка уже есть
+            # Миграция: допконтроль — длительность тренировки (sRPE × мин = нагрузка)
+            # и время прохождения опроса (быстрые ответы — сигнал «на автомате»)
+            for col, coltype in (("training_minutes", "INTEGER"),
+                                 ("survey_duration_sec", "INTEGER")):
                 try:
                     self.conn.execute(f"ALTER TABLE daily_wellness ADD COLUMN {col} {coltype}")
                 except Exception:
@@ -848,7 +858,8 @@ class Database:
                     hrv_ms=?, had_training=?, sRPE_score=?, protocol_type=?,
                     cycle_day=?, cycle_length=?, cycle_phase=?, complaints=?,
                     auto_recommendation=?, sleep_hours=?, readiness=?,
-                    pain_nrs=?, pain_location=?, pain_on_game=?, illness_flag=?, analgesics=?
+                    pain_nrs=?, pain_location=?, pain_on_game=?, illness_flag=?, analgesics=?,
+                    training_minutes=?, survey_duration_sec=?
                     WHERE athlete_id=? AND survey_date=?""", (
                     data.get("sleep"), data.get("stress"), data.get("fatigue"),
                     data.get("soreness"), data.get("mood"), data.get("hr"),
@@ -860,6 +871,7 @@ class Database:
                     data.get("pain_nrs"), data.get("pain_location"),
                     1 if data.get("pain_on_game") else 0,
                     data.get("illness_flag"), 1 if data.get("analgesics") else 0,
+                    data.get("training_minutes"), data.get("survey_duration_sec"),
                     athlete_id, today
                 ))
             else:
@@ -868,8 +880,9 @@ class Database:
                      stress_score, fatigue_score, muscle_soreness, mood_score,
                      resting_hr, hrv_ms, had_training, sRPE_score,
                      cycle_day, cycle_length, cycle_phase, complaints, auto_recommendation,
-                     sleep_hours, readiness, pain_nrs, pain_location, pain_on_game, illness_flag, analgesics)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", (
+                     sleep_hours, readiness, pain_nrs, pain_location, pain_on_game, illness_flag, analgesics,
+                     training_minutes, survey_duration_sec)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", (
                     athlete_id, today, data.get("protocol", "simple"),
                     data.get("sleep"), data.get("stress"), data.get("fatigue"),
                     data.get("soreness"), data.get("mood"), data.get("hr"),
@@ -879,7 +892,8 @@ class Database:
                     data.get("sleep_hours"), data.get("readiness"),
                     data.get("pain_nrs"), data.get("pain_location"),
                     1 if data.get("pain_on_game") else 0,
-                    data.get("illness_flag"), 1 if data.get("analgesics") else 0
+                    data.get("illness_flag"), 1 if data.get("analgesics") else 0,
+                    data.get("training_minutes"), data.get("survey_duration_sec")
                 ))
 
             # Обновляем streak. ВАЖНО: без LIMIT — серия должна расти
@@ -1624,6 +1638,55 @@ class Database:
                     ORDER BY a.full_name, wd.record_date DESC
                 """, (days,)).fetchall()
             return [dict(r) for r in rows]
+
+    # ============ ДОПКОНТРОЛЬ ============
+    def get_supplementary_wellness(self, athlete_ids, days: int = 35,
+                                   today: date = None) -> List[Dict]:
+        """Опросы для «Допконтроля» (включая новые поля длительности/времени)."""
+        with self._lock:
+            ids = [int(x) for x in (athlete_ids or [])]
+            if not ids:
+                return []
+            today = today or date.today()
+            since = (today - timedelta(days=days)).isoformat()
+            marks = ",".join("?" for _ in ids)
+            try:
+                rows = self.conn.execute(f"""
+                    SELECT athlete_id, survey_date, protocol_type, sleep_score,
+                           fatigue_score, muscle_soreness, readiness, resting_hr,
+                           had_training, sRPE_score, sleep_hours, training_minutes,
+                           survey_duration_sec, pain_nrs, illness_flag, analgesics
+                    FROM daily_wellness
+                    WHERE athlete_id IN ({marks}) AND survey_date >= ? AND survey_date <= ?
+                    ORDER BY athlete_id, survey_date
+                """, (*ids, since, today.isoformat())).fetchall()
+                return [dict(r) for r in rows]
+            except Exception as e:
+                logger.error(f"get_supplementary_wellness: {e}")
+                return []
+
+    def get_supplementary_watch(self, athlete_ids, days: int = 35,
+                                today: date = None) -> List[Dict]:
+        """Данные часов для «Допконтроля» (сверка с опросами)."""
+        with self._lock:
+            ids = [int(x) for x in (athlete_ids or [])]
+            if not ids:
+                return []
+            today = today or date.today()
+            since = (today - timedelta(days=days)).isoformat()
+            marks = ",".join("?" for _ in ids)
+            try:
+                rows = self.conn.execute(f"""
+                    SELECT athlete_id, record_date, resting_hr, heart_rate,
+                           sleep_hours, steps, stress, spo2, hrv, weight
+                    FROM watch_data
+                    WHERE athlete_id IN ({marks}) AND record_date >= ? AND record_date <= ?
+                    ORDER BY athlete_id, record_date
+                """, (*ids, since, today.isoformat())).fetchall()
+                return [dict(r) for r in rows]
+            except Exception as e:
+                logger.error(f"get_supplementary_watch: {e}")
+                return []
 
     # ============ БИОИМПЕДАНСНЫЕ ВЕСЫ (GARLYN Bodyscan Master) ============
 

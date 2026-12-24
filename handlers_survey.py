@@ -4,6 +4,7 @@
 """
 
 import logging
+import time
 from typing import TYPE_CHECKING
 from contact_ui import contact_row
 from config import SIMPLE_PROTOCOLS, MOTIVATIONAL_MESSAGES, HR_NORMS
@@ -59,7 +60,7 @@ class SurveyMixin:
 
         state = self.get_state(q.from_user.id)
         state["step"] = "survey_sleep"
-        state["data"] = {"athlete": athlete}
+        state["data"] = {"athlete": athlete, "_started_ts": time.time()}
 
         await q.edit_message_text(
             f"📝 *Опрос* (1/8)\n━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
@@ -364,6 +365,11 @@ class SurveyMixin:
 
         recs = self._doctor_recs(data, athlete["age_group"], athlete_id=athlete["id"])
 
+        started_ts = data.get("_started_ts")
+        duration_sec = None
+        if isinstance(started_ts, (int, float)):
+            duration_sec = max(0, int(time.time() - started_ts))
+
         self.db.save_survey(athlete_id=athlete["id"], data={
             "sleep": data.get("sleep_score"), "stress": data.get("stress_score"),
             "fatigue": data.get("fatigue_score"), "soreness": data.get("muscle_soreness"),
@@ -382,6 +388,8 @@ class SurveyMixin:
             "pain_on_game": data.get("pain_on_game", 0),
             "illness_flag": data.get("illness_flag"),
             "analgesics": data.get("analgesics", 0),
+            "training_minutes": data.get("training_minutes"),
+            "survey_duration_sec": duration_sec,
         })
 
         # Персонализация цикла: если отмечен день 1 (начало месячных) — пересчитываем

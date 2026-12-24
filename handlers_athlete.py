@@ -44,6 +44,7 @@ class AthleteMixin:
             # Дашборд «На сегодня» — первая строка меню тренера/врача (роль гейтится)
             if self._is_admin_or_coach(user.id):
                 buttons.insert(0, [(f"🔔 На сегодня", "dash_today")])
+                buttons.insert(1, [(f"🧪 Допконтроль", "sup_report")])
             buttons.append([(f"❓ Помощь", "help_menu")])
             if update.callback_query:
                 await update.callback_query.edit_message_text(text, reply_markup=self.kb(buttons), parse_mode="Markdown")
@@ -129,6 +130,7 @@ class AthleteMixin:
             buttons.insert(3, [(f"⚙️ Управление", "admin_manage")])
             # Дашборд «На сегодня» — первая строка меню (роль гейтится)
             buttons.insert(0, [(f"🔔 На сегодня", "dash_today")])
+            buttons.insert(1, [(f"🧪 Допконтроль", "sup_report")])
 
         if update.callback_query:
             await update.callback_query.edit_message_text(text, reply_markup=self.kb(buttons), parse_mode="Markdown")
